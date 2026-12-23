@@ -1,0 +1,2161 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>蓝白淡粉粒子圣诞树</title>
+<style>
+    :root {
+        --主色: #dfe9ff;
+        --背景1: #0a0a18;
+        --背景2: #000000;
+    }
+
+    * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+    }
+
+    html, body {
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
+        color: #ffffff;
+        user-select: none;
+        background: radial-gradient(circle at 50% 42%, var(--背景1), var(--背景2) 74%);
+        transition: background 1.2s ease;
+    }
+
+    #画布 {
+        position: fixed;
+        inset: 0;
+        display: block;
+        z-index: 1;
+    }
+
+    /* 暗角：让画面边缘压暗，中心更聚焦 */
+    #暗角 {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        z-index: 2;
+        background: radial-gradient(circle at 50% 46%, rgba(0, 0, 0, 0) 42%, rgba(0, 0, 0, .55) 100%);
+    }
+
+    #标题 {
+        position: fixed;
+        bottom: 24px;
+        left: 0;
+        right: 0;
+        text-align: center;
+        font-family: "Segoe Script", "Brush Script MT", "Snell Roundhand", cursive;
+        font-size: clamp(38px, 5vw, 64px);
+        font-weight: 400;
+        letter-spacing: 2px;
+        white-space: nowrap;
+        color: #fff8fd;
+        text-shadow: 0 0 12px rgba(255, 220, 242, .7), 0 0 32px rgba(140, 190, 255, .45);
+        pointer-events: none;
+        z-index: 4;
+        transition: color .8s ease;
+    }
+
+    /* 中央照片展示层 */
+    #照片层 {
+        position: fixed;
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, -50%) scale(.55);
+        opacity: 0;
+        pointer-events: none;
+        z-index: 5;
+        transition: transform .5s cubic-bezier(.2, 1.5, .35, 1), opacity .3s ease;
+    }
+
+    #照片层.显示 {
+        opacity: 1;
+        transform: translate(-50%, -50%) scale(1);
+    }
+
+    #照片框 {
+        padding: 9px;
+        border-radius: 6px;
+        background: linear-gradient(150deg, #ffffff, #ffd5ec 45%, #a9d9ff);
+        box-shadow: 0 0 70px rgba(255, 180, 225, .42), 0 18px 60px rgba(0, 0, 0, .65);
+    }
+
+    #展示照片 {
+        display: block;
+        width: min(34vh, 40vw);
+        height: min(34vh, 40vw);
+        object-fit: cover;
+        border-radius: 2px;
+        background: #111;
+    }
+
+    /* 摄像头预览窗口默认隐藏，摄像头仍在后台为手势识别提供画面 */
+    #摄像头窗 {
+        position: fixed;
+        right: 18px;
+        top: 18px;
+        width: 224px;
+        border-radius: 12px;
+        overflow: hidden;
+        border: 1px solid rgba(255, 255, 255, .18);
+        background: #000;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, .6);
+        z-index: 6;
+        display: none;
+    }
+
+    #视频, #骨架 {
+        display: block;
+        width: 100%;
+        transform: scaleX(-1);
+    }
+
+    #骨架 {
+        position: absolute;
+        left: 0;
+        top: 0;
+        height: 100%;
+    }
+
+    #手状态 {
+        padding: 5px 8px;
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--主色);
+        background: rgba(0, 0, 0, .55);
+        text-align: center;
+        letter-spacing: 1px;
+    }
+
+    /* 手部姿态原始数据：四指/拇指夹角与归一化捏合距离，用于排查识别问题 */
+    #手数据 {
+        padding: 3px 6px 5px;
+        font-family: Consolas, "Courier New", monospace;
+        font-size: 10.5px;
+        color: rgba(255, 255, 255, .62);
+        background: rgba(0, 0, 0, .55);
+        text-align: center;
+        letter-spacing: .3px;
+        white-space: nowrap;
+    }
+
+    /* 左下工具栏 */
+    #工具栏 {
+        position: fixed;
+        left: 20px;
+        bottom: 20px;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 9px;
+        z-index: 7;
+    }
+
+    .按钮 {
+        display: block;
+        padding: 9px 16px;
+        font-size: 13px;
+        font-family: inherit;
+        color: #ffffff;
+        border: 1px solid rgba(255, 255, 255, .18);
+        border-radius: 10px;
+        background: rgba(255, 255, 255, .07);
+        backdrop-filter: blur(8px);
+        cursor: pointer;
+        transition: all .2s ease;
+        outline: none;
+    }
+
+    .按钮:hover {
+        background: rgba(255, 255, 255, .16);
+        border-color: var(--主色);
+        color: var(--主色);
+        transform: translateX(3px);
+    }
+
+    .按钮:active {
+        transform: translateX(1px) scale(.98);
+    }
+
+    /* 底部提示 */
+    #提示条 {
+        position: fixed;
+        left: 50%;
+        top: 18px;
+        transform: translateX(-50%);
+        max-width: 70vw;
+        padding: 8px 18px;
+        font-size: 12.5px;
+        line-height: 1.6;
+        text-align: center;
+        color: rgba(255, 255, 255, .72);
+        background: rgba(0, 0, 0, .38);
+        border-radius: 20px;
+        backdrop-filter: blur(6px);
+        z-index: 6;
+        transition: opacity .5s ease, color .3s;
+    }
+
+    #提示条.强调 {
+        color: var(--主色);
+    }
+
+    /* 启动遮罩 */
+    #启动层 {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 22px;
+        background: radial-gradient(circle at 50% 45%, rgba(16, 16, 34, .78), rgba(0, 0, 0, .95) 72%);
+        backdrop-filter: blur(3px);
+        z-index: 20;
+        transition: opacity .8s ease;
+    }
+
+    #启动层.隐藏 {
+        opacity: 0;
+        pointer-events: none;
+    }
+
+    #启动标题 {
+        font-family: Georgia, serif;
+        font-size: 40px;
+        letter-spacing: 12px;
+        color: var(--主色);
+        text-shadow: 0 0 30px var(--主色);
+    }
+
+    #启动副标题 {
+        font-size: 14px;
+        letter-spacing: 4px;
+        color: rgba(255, 255, 255, .6);
+    }
+
+    #按钮开始 {
+        margin-top: 10px;
+        padding: 14px 46px;
+        font-size: 16px;
+        letter-spacing: 4px;
+        font-family: inherit;
+        color: #241b3a;
+        border: none;
+        border-radius: 40px;
+        background: linear-gradient(140deg, #ffffff, #ffd6ed 48%, #a9ddff);
+        box-shadow: 0 0 40px rgba(255, 180, 225, .38);
+        cursor: pointer;
+        transition: transform .2s, box-shadow .2s;
+    }
+
+    #按钮开始:hover {
+        transform: translateY(-2px) scale(1.03);
+        box-shadow: 0 0 60px rgba(160, 205, 255, .62);
+    }
+
+    #启动说明 {
+        margin-top: 8px;
+        font-size: 12px;
+        line-height: 2;
+        text-align: center;
+        color: rgba(255, 255, 255, .45);
+    }
+</style>
+</head>
+<body>
+<canvas id="画布"></canvas>
+<div id="暗角"></div>
+
+<h1 id="标题">Merry Christmas</h1>
+
+<div id="照片层"><div id="照片框"><img id="展示照片" alt="照片"></div></div>
+
+<div id="摄像头窗">
+    <video id="视频" playsinline muted autoplay></video>
+    <canvas id="骨架"></canvas>
+    <div id="手状态">摄像头未开启</div>
+    <div id="手数据">--</div>
+</div>
+
+<div id="工具栏">
+    <button class="按钮" id="按钮添加照片">添加照片</button>
+    <button class="按钮" id="按钮主题">切换主题</button>
+    <button class="按钮" id="按钮音乐">上传音乐</button>
+    <button class="按钮" id="按钮静音">静音</button>
+    <button class="按钮" id="按钮全屏">全屏</button>
+</div>
+
+<div id="提示条">点击「开启圣诞树」，允许摄像头后挥手即可控制</div>
+
+<div id="启动层">
+    <div id="启动标题">Merry Christmas</div>
+    <div id="启动副标题">蓝白淡粉纯粒子圣诞树</div>
+    <button id="按钮开始">开启圣诞树</button>
+    <div id="启动说明">
+        张开手掌 · 树炸开散开　｜　握拳 · 合拢并放满屏烟花<br>
+        食指拇指捏合 · 切一张照片，捏住看大图　｜　左右挥手 · 旋转　｜　远近 · 缩放
+    </div>
+</div>
+
+<input type="file" id="照片输入" accept="image/*" multiple hidden>
+<input type="file" id="音乐输入" accept="audio/*" hidden>
+
+<script src="lib/three.min.js"></script>
+<script src="lib/CopyShader.js"></script>
+<script src="lib/LuminosityHighPassShader.js"></script>
+<script src="lib/EffectComposer2.js"></script>
+<script src="lib/ShaderPass.js"></script>
+<script src="lib/MaskPass.js"></script>
+<script src="lib/RenderPass.js"></script>
+<script src="lib/UnrealBloomPass.js"></script>
+<script src="lib/hands/hands.js"></script>
+<script src="lib/hands/hands_assets.js"></script>
+
+<script>
+'use strict';
+
+/* ==================== 一、配置与运行状态 ==================== */
+
+/** 场景、粒子与后期参数 */
+const 配置 = {
+    树粒子数: 26000,      // 多层裙摆树体粒子
+    顶星粒子数: 1800,     // 明亮的纯粒子五角星
+    灯带条数: 6,          // 蓝、粉、白连续灯带分段
+    灯带点数: 1200,       // 每段宽灯带的粒子数
+    装饰点数: 420,        // 树冠上的大颗闪光粒子
+    地面微光数: 1400,     // 地面碎光与两圈光环粒子
+    浮尘数: 900,          // 树周漂浮的细尘
+    星空数: 380,          // 背景微星数量
+    雪花数: 30,           // 少量飘雪
+    烟花数: 2100,         // 全屏烟花总粒子数
+    树冠层数: 6,          // 由下至上的柔和裙摆层数
+    树高: 10.4,           // 树高（世界单位）
+    底半径: 3.6,          // 树底半径
+    树底偏移: 0.7,        // 树底离地高度
+    相机距离: 22,         // 相机基准距离
+    注视高度: 5.6,        // 相机注视点高度
+    泛光强度: 0.75,
+    泛光半径: 0.65,
+    泛光阈值: 0.45
+};
+
+/** 运行期可变状态：手势、视角、画面动画进度 */
+const 状态 = {
+    时间: 0,
+    偏航角: 0,
+    视图缩放: 1,
+    散开程度: 0,
+    散开目标: 0,
+    手势模式: '未启动',
+    有手: false,
+    捏合: false,
+    捏合平滑: 1,
+    张开手掌: false,
+    握拳: false,
+    手掌x: 0.5,
+    手掌尺度: 0.16,
+    旋转速度: 0,
+    上次爆炸时间: -10,
+    运动时间戳: -10,
+    鼠标按下: false,
+    鼠标x: 0
+};
+
+/* ==================== 二、主题系统 ==================== */
+
+/** 配色主题：树体由底到顶渐变，彩带按数组顺序循环取色 */
+const 主题清单 = [
+    {
+        名称: '蓝白淡粉',
+        背景1: '#010107',
+        背景2: '#000000',
+        主色: '#fff4fc',
+        树底: '#182c78',
+        树中: '#3157b8',
+        树顶: '#b968ae',
+        高光: '#8fdcff',
+        灯带色: ['#ff8dcb', '#55d6ff', '#fff0f8', '#ff5dad', '#159cff', '#f5b4dd'],
+        星星: '#fff8fd',
+        地面: '#ff69bb'
+    },
+    {
+        名称: '经典金红',
+        背景1: '#120708',
+        背景2: '#000000',
+        主色: '#ffcc66',
+        树底: '#ff9a3c',
+        树中: '#ffd98a',
+        树顶: '#fff8e0',
+        高光: '#ffffff',
+        灯带色: ['#ff5a3c', '#ffcf5e', '#ff7a3c', '#ffe9a8', '#ff4f6a', '#ffb84d'],
+        星星: '#fff2c0',
+        地面: '#ffa94d'
+    },
+    {
+        名称: '粉嫩少女',
+        背景1: '#1a0616',
+        背景2: '#000000',
+        主色: '#ffb3d9',
+        树底: '#ff77b8',
+        树中: '#ffc4e2',
+        树顶: '#fff4fb',
+        高光: '#ffffff',
+        灯带色: ['#ff9ecf', '#c79bff', '#ffbfe4', '#ff77ad', '#e6b3ff', '#ffd1ec'],
+        星星: '#ffe1f1',
+        地面: '#ffa8d2'
+    },
+    {
+        名称: '冰蓝极光',
+        背景1: '#04101c',
+        背景2: '#000000',
+        主色: '#8fe8ff',
+        树底: '#4fb8ff',
+        树中: '#a8f0ff',
+        树顶: '#f0ffff',
+        高光: '#ffffff',
+        灯带色: ['#58ffd8', '#7fb6ff', '#9fe8ff', '#b79aff', '#d8ffff', '#66e0ff'],
+        星星: '#dffaff',
+        地面: '#7fd8ff'
+    }
+];
+
+let 当前主题索引 = 0;
+
+/* ==================== 三、渲染环境与着色器 ==================== */
+
+let 渲染器 = null;
+let 场景 = null;
+let 相机 = null;
+let 合成器 = null;
+let 泛光通道 = null;
+
+/** 所有需要逐帧更新时间/像素比的材质 */
+const 材质表 = [];
+
+let 树材质 = null;
+let 顶星材质 = null;
+let 装饰材质 = null;
+let 地面微光材质 = null;
+let 浮尘材质 = null;
+let 星空材质 = null;
+let 雪花材质 = null;
+let 背景材质 = null;
+let 地面光池材质 = null;
+let 星精灵 = null;
+let 底光精灵 = null;
+const 灯带材质表 = [];
+let 烟花 = null;
+
+/** 通用光点顶点着色器：负责呼吸浮动、爆散、按高度取渐变颜色与闪烁 */
+const 光点顶点着色器 = `
+uniform float uTime;
+uniform float uPixelRatio;
+uniform float uExplode;
+uniform float uBrightness;
+uniform vec3 uColorBottom;
+uniform vec3 uColorMiddle;
+uniform vec3 uColorTop;
+uniform vec3 uColorGlow;
+
+attribute float aHeight;
+attribute float aSize;
+attribute float aPhase;
+attribute float aRand;
+attribute float aGlow;
+attribute vec3 aDir;
+
+varying vec3 vColor;
+varying float vBrightness;
+
+void main() {
+    vec3 pos = position;
+
+    pos.x += sin(uTime * 0.55 + aPhase) * 0.03;
+    pos.z += cos(uTime * 0.48 + aPhase * 1.31) * 0.03;
+
+    vec3 dir = normalize(aDir + vec3(0.0001));
+    pos += dir * uExplode * (1.5 + aRand * 5.5);
+    pos.y += sin(uTime * 1.1 + aPhase * 4.0) * uExplode * 0.45;
+
+    vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+    gl_Position = projectionMatrix * mvPosition;
+
+    float dist = max(-mvPosition.z, 0.5);
+    gl_PointSize = aSize * uPixelRatio * (48.0 / dist);
+    gl_PointSize = clamp(gl_PointSize, 0.8, 34.0);
+
+    vec3 color = mix(uColorBottom, uColorMiddle, smoothstep(0.0, 0.5, aHeight));
+    color = mix(color, uColorTop, smoothstep(0.5, 1.0, aHeight));
+    vColor = mix(color, uColorGlow, aGlow);
+
+    float twinkle = 0.7 + 0.3 * sin(uTime * 1.8 + aPhase * 2.6);
+    vBrightness = uBrightness * twinkle * (0.82 + aRand * 0.4) * (1.0 - uExplode * 0.18);
+}
+`;
+
+/** 通用光点片元着色器：软圆点 + 白炽核心 */
+const 光点片元着色器 = `
+varying vec3 vColor;
+varying float vBrightness;
+
+void main() {
+    vec2 offset = gl_PointCoord - vec2(0.5);
+    float r = length(offset);
+    if (r > 0.5) discard;
+    float core = 1.0 - smoothstep(0.05, 0.5, r);
+    float body = pow(core, 1.3);
+    float white = pow(core, 8.0);
+    vec3 color = mix(vColor, vec3(1.0), white * 0.08);
+    color = clamp(mix(vec3(dot(color, vec3(0.299, 0.587, 0.114))), color, 1.45), 0.0, 1.5);
+    gl_FragColor = vec4(color * body * vBrightness, 1.0);
+}
+`;
+
+/** 雪花顶点着色器：随时间持续下落并轻微飘摆 */
+const 雪花顶点着色器 = `
+uniform float uTime;
+uniform float uPixelRatio;
+
+attribute float aSize;
+attribute float aPhase;
+attribute float aSpeed;
+
+varying float vAlpha;
+
+void main() {
+    vec3 pos = position;
+    float span = 24.0;
+    pos.y = mod(pos.y - uTime * aSpeed, span) - 0.4;
+    pos.x += sin(uTime * 0.4 + aPhase) * 0.7;
+    pos.z += cos(uTime * 0.33 + aPhase * 1.4) * 0.7;
+
+    vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+    gl_Position = projectionMatrix * mvPosition;
+
+    float dist = max(-mvPosition.z, 0.5);
+    gl_PointSize = aSize * uPixelRatio * (52.0 / dist);
+    gl_PointSize = clamp(gl_PointSize, 0.8, 12.0);
+
+    vAlpha = 0.35 + 0.35 * sin(uTime * 1.2 + aPhase * 3.0);
+}
+`;
+
+const 雪花片元着色器 = `
+varying float vAlpha;
+
+void main() {
+    vec2 offset = gl_PointCoord - vec2(0.5);
+    float r = length(offset);
+    if (r > 0.5) discard;
+    float body = pow(1.0 - smoothstep(0.0, 0.5, r), 2.0);
+    gl_FragColor = vec4(vec3(0.82, 0.9, 1.0) * body * vAlpha, 1.0);
+}
+`;
+
+/** 烟花顶点着色器：用出生时间与初速度解析计算位置，避免逐帧改缓冲 */
+const 烟花顶点着色器 = `
+uniform float uTime;
+uniform float uPixelRatio;
+uniform float uStart;
+uniform float uLife;
+uniform float uGravity;
+
+attribute vec3 aVelocity;
+attribute vec3 aOrigin;
+attribute vec3 aColor;
+attribute float aSize;
+attribute float aPhase;
+attribute float aDelay;
+
+varying vec3 vColor;
+varying float vAlpha;
+
+void main() {
+    float t = uTime - uStart - aDelay;
+    float alive = step(0.0, t) * step(t, uLife);
+
+    vec3 pos = aOrigin + aVelocity * t + vec3(0.0, -0.5 * uGravity * t * t, 0.0);
+    pos.x += sin(uTime * 3.0 + aPhase) * 0.08 * alive;
+    pos.z += cos(uTime * 2.6 + aPhase) * 0.08 * alive;
+
+    vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+    gl_Position = projectionMatrix * mvPosition;
+
+    float dist = max(-mvPosition.z, 0.5);
+    float fade = alive * (1.0 - smoothstep(uLife * 0.48, uLife, t));
+    gl_PointSize = aSize * uPixelRatio * (72.0 / dist) * (0.4 + fade * 0.6) * alive;
+
+    vColor = aColor;
+    vAlpha = fade;
+}
+`;
+
+const 烟花片元着色器 = `
+varying vec3 vColor;
+varying float vAlpha;
+
+void main() {
+    vec2 offset = gl_PointCoord - vec2(0.5);
+    float r = length(offset);
+    if (r > 0.5) discard;
+    float body = pow(1.0 - smoothstep(0.0, 0.5, r), 2.0) * vAlpha;
+    gl_FragColor = vec4(mix(vColor, vec3(1.0), 0.35) * body, 1.0);
+}
+`;
+
+/** 背景球顶点着色器 */
+const 背景顶点着色器 = `
+varying vec3 vWorld;
+
+void main() {
+    vWorld = position;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}
+`;
+
+/** 背景球片元着色器：上下双色渐变 */
+const 背景片元着色器 = `
+uniform vec3 uTop;
+uniform vec3 uBottom;
+varying vec3 vWorld;
+
+void main() {
+    float h = clamp(vWorld.y / 55.0, -0.25, 1.0);
+    vec3 color = mix(uBottom, uTop, smoothstep(-0.2, 0.7, h));
+    gl_FragColor = vec4(color, 1.0);
+}
+`;
+
+/** 地面光池片元着色器：柔和中心光池 + 两圈清晰发光圆环 */
+const 光池片元着色器 = `
+uniform vec3 uColor;
+uniform float uTime;
+varying vec2 vUv;
+
+void main() {
+    vec2 p = (vUv - 0.5) * 2.0;
+    float d = length(p);
+    float pool = exp(-d * d * 4.5) * 0.14;
+    float ring1 = exp(-pow((d - 0.52) * 20.0, 2.0)) * 0.18;
+    float ring2 = exp(-pow((d - 0.78) * 24.0, 2.0)) * 0.12;
+    float mist = exp(-pow((d - 0.62) * 5.0, 2.0)) * 0.025;
+    float breathe = 0.88 + 0.12 * sin(uTime * 1.1);
+    vec3 color = uColor * (ring1 + ring2 + mist) + vec3(1.0, 0.75, 0.9) * pool;
+    gl_FragColor = vec4(color * breathe, 1.0);
+}
+`;
+
+/** 创建一套通用光点材质 */
+function 创建光点材质(选项) {
+    const 设置 = 选项 || {};
+    const 材质 = new THREE.ShaderMaterial({
+        uniforms: {
+            uTime: { value: 0 },
+            uPixelRatio: { value: 渲染器.getPixelRatio() },
+            uExplode: { value: 0 },
+            uBrightness: { value: 设置.亮度 === undefined ? 1 : 设置.亮度 },
+            uColorBottom: { value: new THREE.Color(设置.底部色 || '#ffffff') },
+            uColorMiddle: { value: new THREE.Color(设置.中部色 || '#ffffff') },
+            uColorTop: { value: new THREE.Color(设置.顶部色 || '#ffffff') },
+            uColorGlow: { value: new THREE.Color(设置.高光色 || '#ffffff') }
+        },
+        vertexShader: 光点顶点着色器,
+        fragmentShader: 光点片元着色器,
+        transparent: true,
+        depthTest: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending
+    });
+    材质表.push(材质);
+    return 材质;
+}
+
+/** 创建渲染器、场景、相机与泛光合成器 */
+function 创建渲染环境() {
+    渲染器 = new THREE.WebGLRenderer({
+        canvas: 画布元素,
+        antialias: true,
+        alpha: false,
+        powerPreference: 'high-performance'
+    });
+    渲染器.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
+    渲染器.setSize(window.innerWidth, window.innerHeight);
+    渲染器.setClearColor(0x000000, 1);
+    渲染器.shadowMap.enabled = true;
+    渲染器.shadowMap.type = THREE.PCFSoftShadowMap;
+    渲染器.outputEncoding = THREE.sRGBEncoding;
+    渲染器.toneMapping = THREE.ACESFilmicToneMapping;
+    渲染器.toneMappingExposure = 0.95;
+
+    场景 = new THREE.Scene();
+    相机 = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 220);
+    相机.position.set(0, 6.6, 配置.相机距离);
+    相机.lookAt(0, 配置.注视高度, 0);
+
+    合成器 = new THREE.EffectComposer(渲染器);
+    合成器.addPass(new THREE.RenderPass(场景, 相机));
+
+    泛光通道 = new THREE.UnrealBloomPass(
+        new THREE.Vector2(window.innerWidth, window.innerHeight),
+        配置.泛光强度,
+        配置.泛光半径,
+        配置.泛光阈值
+    );
+    合成器.addPass(泛光通道);
+}
+
+/* ==================== 四、粒子构建工具 ==================== */
+
+/** 批量生成粒子属性的构建器 */
+class 粒子构建器 {
+    /**
+     * @param {number} 数量 粒子总数
+     */
+    constructor(数量) {
+        this.数量 = 数量;
+        this.序号 = 0;
+        this.位置 = new Float32Array(数量 * 3);
+        this.高度 = new Float32Array(数量);
+        this.尺寸 = new Float32Array(数量);
+        this.相位 = new Float32Array(数量);
+        this.随机 = new Float32Array(数量);
+        this.高光 = new Float32Array(数量);
+        this.方向 = new Float32Array(数量 * 3);
+    }
+
+    /**
+     * 添加一个粒子
+     * @param {number} 横 世界坐标 x
+     * @param {number} 纵 世界坐标 y
+     * @param {number} 深 世界坐标 z
+     * @param {number} 高度比例 0 为底部，1 为顶部
+     * @param {number} 尺寸 点大小倍数
+     * @param {number} 高光 0~1，越大越接近白炽
+     */
+    添加(横, 纵, 深, 高度比例, 尺寸, 高光) {
+        if (this.序号 >= this.数量) {
+            return;
+        }
+        const 序 = this.序号++;
+        this.位置[序 * 3] = 横;
+        this.位置[序 * 3 + 1] = 纵;
+        this.位置[序 * 3 + 2] = 深;
+        this.高度[序] = 高度比例;
+        this.尺寸[序] = 尺寸;
+        this.相位[序] = Math.random() * Math.PI * 2;
+        this.随机[序] = Math.random();
+        this.高光[序] = 高光 === undefined ? 0 : 高光;
+
+        const 轴心高度 = 配置.树底偏移 + 配置.树高 * 0.42;
+        const 水平长 = Math.hypot(横, 深) || 0.001;
+        const 方向x = 横 / 水平长 + (Math.random() - 0.5) * 0.9;
+        const 方向y = (纵 - 轴心高度) / 配置.树高 + (Math.random() - 0.5) * 0.8;
+        const 方向z = 深 / 水平长 + (Math.random() - 0.5) * 0.9;
+        const 方向长 = Math.hypot(方向x, 方向y, 方向z) || 1;
+        this.方向[序 * 3] = 方向x / 方向长;
+        this.方向[序 * 3 + 1] = 方向y / 方向长;
+        this.方向[序 * 3 + 2] = 方向z / 方向长;
+    }
+
+    /** 由已写入的属性生成几何体 */
+    构建几何体() {
+        const 几何体 = new THREE.BufferGeometry();
+        几何体.setAttribute('position', new THREE.BufferAttribute(this.位置, 3));
+        几何体.setAttribute('aHeight', new THREE.BufferAttribute(this.高度, 1));
+        几何体.setAttribute('aSize', new THREE.BufferAttribute(this.尺寸, 1));
+        几何体.setAttribute('aPhase', new THREE.BufferAttribute(this.相位, 1));
+        几何体.setAttribute('aRand', new THREE.BufferAttribute(this.随机, 1));
+        几何体.setAttribute('aGlow', new THREE.BufferAttribute(this.高光, 1));
+        几何体.setAttribute('aDir', new THREE.BufferAttribute(this.方向, 3));
+        return 几何体;
+    }
+
+    /** 生成可直接加入场景的点云 */
+    构建点云(材质) {
+        return new THREE.Points(this.构建几何体(), 材质);
+    }
+}
+
+/* ==================== 五、场景内容 ==================== */
+
+/** 背景：巨大的内翻球，做上下渐变 */
+function 生成背景() {
+    背景材质 = new THREE.ShaderMaterial({
+        uniforms: {
+            uTop: { value: new THREE.Color(主题清单[当前主题索引].背景1) },
+            uBottom: { value: new THREE.Color(主题清单[当前主题索引].背景2) }
+        },
+        vertexShader: 背景顶点着色器,
+        fragmentShader: 背景片元着色器,
+        side: THREE.BackSide,
+        depthWrite: false
+    });
+    const 球 = new THREE.Mesh(new THREE.SphereGeometry(70, 32, 16), 背景材质);
+    场景.add(球);
+}
+
+/** 计算某高度和角度上的分层裙摆轮廓。
+ * @param {number} 高度比例 0 为树底，1 为树顶
+ * @param {number} 角度 环绕树冠的角度
+ * @returns {{半径: number, 层进度: number, 层序号: number}} 树冠形态
+ */
+function 获取树冠形态(高度比例, 角度) {
+    const 层位置 = Math.min(配置.树冠层数 - 0.0001, Math.max(0, (1 - 高度比例) * 配置.树冠层数));
+    const 层序号 = Math.floor(层位置);
+    const 层进度 = 层位置 - 层序号;
+    const 基准半径 = 配置.底半径 * Math.pow(Math.max(0, 1 - 高度比例), 0.86);
+    const 裙摆展开 = 0.42 + 0.72 * Math.pow(层进度, 0.62);
+    const 轮廓波浪 = 1 + Math.sin(角度 * 3 + 层序号 * 0.9) * 0.045 * 层进度
+        + Math.sin(角度 * 7 - 层序号) * 0.018;
+    return {
+        半径: 基准半径 * 裙摆展开 * 轮廓波浪 + 0.035,
+        层进度,
+        层序号
+    };
+}
+
+/** 树体：六层柔和裙摆点云，边缘外扩下垂，内部保留稀薄体积光 */
+function 生成树体() {
+    树材质 = 创建光点材质({ 亮度: 1.15 });
+    const 总数 = 配置.树粒子数;
+    const 构建 = new 粒子构建器(总数);
+
+    for (let i = 0; i < 总数; i++) {
+        let 高度比例 = 1 - Math.pow(Math.random(), 0.58);
+        if (Math.random() < 0.68) {
+            const 层位置 = (1 - 高度比例) * 配置.树冠层数;
+            const 层序号 = Math.min(配置.树冠层数 - 1, Math.floor(层位置));
+            const 层进度 = 0.62 + Math.random() * 0.38;
+            高度比例 = 1 - (层序号 + 层进度) / 配置.树冠层数;
+        }
+
+        const 角度 = Math.random() * Math.PI * 2;
+        const 形态 = 获取树冠形态(高度比例, 角度);
+        let 半径 = 形态.半径 * (0.96 + Math.random() * 0.08);
+        if (Math.random() < 0.24) {
+            半径 *= 0.18 + Math.random() * 0.68;
+        }
+
+        const 横 = Math.cos(角度) * 半径;
+        const 深 = Math.sin(角度) * 半径;
+        const 下垂 = Math.pow(形态.层进度, 2.4) * 0.22 * (0.7 + 0.3 * Math.sin(角度 * 3 + 形态.层序号));
+        const 纵 = 配置.树底偏移 + 高度比例 * 配置.树高 - 下垂 + (Math.random() - 0.5) * 0.11;
+        const 是亮星 = Math.random() < 0.07;
+        const 尺寸 = 是亮星 ? 0.65 + Math.random() * 0.7 : 0.2 + Math.random() * 0.4;
+        const 高光 = 是亮星 ? 0.6 + Math.random() * 0.3 : Math.random() * 0.12;
+        构建.添加(横, 纵, 深, 高度比例, 尺寸, 高光);
+    }
+
+    场景.add(构建.构建点云(树材质));
+}
+
+/** 宽螺旋粒子灯带：六段蓝、粉、白光带连续环绕，亮边与薄纱带面并存 */
+function 生成灯带() {
+    for (let 条 = 0; 条 < 配置.灯带条数; 条++) {
+        const 材质 = 创建光点材质({ 亮度: 1.8 });
+        灯带材质表.push(材质);
+        const 构建 = new 粒子构建器(配置.灯带点数);
+        for (let 序号 = 0; 序号 < 配置.灯带点数; 序号++) {
+            const 段内进度 = 序号 / (配置.灯带点数 - 1);
+            const 进度 = (条 + 段内进度) / 配置.灯带条数;
+            const 高度比例 = 0.045 + 进度 * 0.895;
+            const 角度 = 进度 * Math.PI * 9.2 - Math.PI * 0.35 + (Math.random() - 0.5) * 0.025;
+            const 锥半径 = 配置.底半径 * Math.pow(1 - 高度比例, 0.86);
+            let 横截面 = (Math.random() - 0.5) * 2;
+            if (Math.random() < 0.48) {
+                横截面 = (Math.random() < 0.5 ? -1 : 1) * (0.72 + Math.random() * 0.28);
+            }
+            const 带宽 = 0.34 + 0.44 * (1 - 高度比例);
+            const 半径 = 锥半径 * (1.22 + Math.random() * 0.035) + 0.16 + (1 - 横截面 * 横截面) * 0.035;
+            const 横 = Math.cos(角度) * 半径;
+            const 深 = Math.sin(角度) * 半径;
+            const 纵 = 配置.树底偏移 + 高度比例 * 配置.树高 + 横截面 * 带宽 * 0.5 + (Math.random() - 0.5) * 0.035;
+            const 亮边 = Math.abs(横截面) > 0.7;
+            const 尺寸 = (0.85 + Math.random() * 1.15) * (亮边 ? 1.15 : 1);
+            构建.添加(横, 纵, 深, 高度比例, 尺寸, 0.25 + Math.random() * 0.55);
+        }
+        场景.add(构建.构建点云(材质));
+    }
+}
+
+/** 装饰光点：散落在树面上的大颗亮点 */
+function 生成装饰球() {
+    装饰材质 = 创建光点材质({ 亮度: 0.7 });
+    const 构建 = new 粒子构建器(配置.装饰点数);
+
+    for (let i = 0; i < 配置.装饰点数; i++) {
+        const 高度比例 = 0.03 + Math.pow(Math.random(), 0.8) * 0.9;
+        const 角度 = Math.random() * Math.PI * 2;
+        const 形态 = 获取树冠形态(高度比例, 角度);
+        const 半径 = 形态.半径 * (1.01 + Math.random() * 0.06);
+        const 纵 = 配置.树底偏移 + 高度比例 * 配置.树高 - Math.pow(形态.层进度, 2.4) * 0.16;
+        构建.添加(Math.cos(角度) * 半径, 纵, Math.sin(角度) * 半径, 高度比例, 0.85 + Math.random() * 1.05, 0.6);
+    }
+
+    场景.add(构建.构建点云(装饰材质));
+}
+
+/** 纯粒子五角星：大白星由密集内部光点与清晰边缘组成，不使用贴图或实体网格。
+ * @returns {void}
+ */
+function 生成树顶星() {
+    顶星材质 = 创建光点材质({ 亮度: 1.55 });
+    const 构建 = new 粒子构建器(配置.顶星粒子数);
+    const 顶点 = [];
+    for (let 序号 = 0; 序号 < 10; 序号++) {
+        const 角度 = Math.PI / 2 + 序号 * Math.PI / 5;
+        const 半径 = 序号 % 2 === 0 ? 0.82 : 0.36;
+        顶点.push({ 横: Math.cos(角度) * 半径, 纵: Math.sin(角度) * 半径 });
+    }
+
+    for (let 序号 = 0; 序号 < 配置.顶星粒子数; 序号++) {
+        const 边序号 = Math.floor(Math.random() * 10);
+        const 下一点 = (边序号 + 1) % 10;
+        let 横 = 0;
+        let 纵 = 0;
+        if (Math.random() < 0.36) {
+            const 比例 = Math.random();
+            横 = 顶点[边序号].横 + (顶点[下一点].横 - 顶点[边序号].横) * 比例;
+            纵 = 顶点[边序号].纵 + (顶点[下一点].纵 - 顶点[边序号].纵) * 比例;
+        } else {
+            let 甲 = Math.random();
+            let 乙 = Math.random();
+            if (甲 + 乙 > 1) {
+                甲 = 1 - 甲;
+                乙 = 1 - 乙;
+            }
+            横 = 顶点[边序号].横 * 甲 + 顶点[下一点].横 * 乙;
+            纵 = 顶点[边序号].纵 * 甲 + 顶点[下一点].纵 * 乙;
+        }
+        const 中心高度 = 配置.树底偏移 + 配置.树高 + 0.78;
+        构建.添加(横, 中心高度 + 纵, (Math.random() - 0.5) * 0.16, 1, 0.65 + Math.random() * 0.75, 0.72 + Math.random() * 0.28);
+    }
+    场景.add(构建.构建点云(顶星材质));
+}
+
+/** 地面微光：碎钻光点与两圈明亮粒子圆环共同围住树底 */
+function 生成地面微光() {
+    地面微光材质 = 创建光点材质({ 亮度: 0.82 });
+    const 构建 = new 粒子构建器(配置.地面微光数);
+
+    for (let i = 0; i < 配置.地面微光数; i++) {
+        const 角度 = Math.random() * Math.PI * 2;
+        let 半径 = 1.0 + Math.sqrt(Math.random()) * 5.8;
+        if (i > 配置.地面微光数 * 0.48) {
+            const 外环 = i % 2 === 0;
+            半径 = (外环 ? 5.46 : 3.64) + (Math.random() - 0.5) * 0.3;
+        }
+        const 纵 = 0.025 + Math.random() * 0.18;
+        const 是大光点 = Math.random() < 0.12;
+        const 尺寸 = 是大光点 ? 0.9 + Math.random() * 0.65 : 0.35 + Math.random() * 0.65;
+        构建.添加(Math.cos(角度) * 半径, 纵, Math.sin(角度) * 半径, Math.random() * 0.75, 尺寸, 是大光点 ? 0.8 : Math.random() * 0.35);
+    }
+
+    场景.add(构建.构建点云(地面微光材质));
+}
+
+/** 星空：包裹场景的点阵 */
+function 生成星空() {
+    星空材质 = 创建光点材质({ 亮度: 0.7 });
+    const 构建 = new 粒子构建器(配置.星空数);
+
+    for (let i = 0; i < 配置.星空数; i++) {
+        const 方位 = Math.random() * Math.PI * 2;
+        const 仰角 = Math.acos(1 - Math.random() * 1.05);
+        const 半径 = 42 + Math.random() * 18;
+        const 横 = Math.sin(仰角) * Math.cos(方位) * 半径;
+        const 深 = Math.sin(仰角) * Math.sin(方位) * 半径;
+        const 纵 = Math.cos(仰角) * 半径 * 0.9 - 2;
+        const 大星 = Math.random() < 0.1;
+        构建.添加(横, 纵, 深, Math.random(), 大星 ? 1.5 + Math.random() * 0.7 : 0.4 + Math.random() * 0.7, 1);
+    }
+
+    场景.add(构建.构建点云(星空材质));
+}
+
+/** 浮尘：树周缓慢闪烁的细尘 */
+function 生成浮尘() {
+    浮尘材质 = 创建光点材质({ 亮度: 0.3 });
+    const 构建 = new 粒子构建器(配置.浮尘数);
+
+    for (let i = 0; i < 配置.浮尘数; i++) {
+        const 角度 = Math.random() * Math.PI * 2;
+        const 半径 = 1.0 + Math.sqrt(Math.random()) * 6.0;
+        const 高度比例 = Math.random();
+        const 纵 = 配置.树底偏移 + 高度比例 * (配置.树高 + 1.5);
+        构建.添加(Math.cos(角度) * 半径, 纵, Math.sin(角度) * 半径, 高度比例, 0.4 + Math.random() * 0.6, 0.3);
+    }
+
+    场景.add(构建.构建点云(浮尘材质));
+}
+
+/** 雪花 */
+function 生成雪花() {
+    const 构建 = new 粒子构建器(配置.雪花数);
+    const 速度 = new Float32Array(配置.雪花数);
+
+    for (let i = 0; i < 配置.雪花数; i++) {
+        const 角度 = Math.random() * Math.PI * 2;
+        const 半径 = 3 + Math.sqrt(Math.random()) * 15;
+        const 纵 = Math.random() * 24;
+        构建.添加(Math.cos(角度) * 半径, 纵, Math.sin(角度) * 半径, 0.5, 0.35 + Math.random() * 0.45, 1);
+        速度[i] = 0.5 + Math.random() * 1.1;
+    }
+
+    const 几何体 = 构建.构建几何体();
+    几何体.setAttribute('aSpeed', new THREE.BufferAttribute(速度, 1));
+
+    雪花材质 = new THREE.ShaderMaterial({
+        uniforms: {
+            uTime: { value: 0 },
+            uPixelRatio: { value: 渲染器.getPixelRatio() }
+        },
+        vertexShader: 雪花顶点着色器,
+        fragmentShader: 雪花片元着色器,
+        transparent: true,
+        depthTest: false,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending
+    });
+    材质表.push(雪花材质);
+    场景.add(new THREE.Points(几何体, 雪花材质));
+}
+
+/** 地面光池：中心亮、向外扩散并带同心光环 */
+function 创建地面光池() {
+    地面光池材质 = new THREE.ShaderMaterial({
+        uniforms: {
+            uTime: { value: 0 },
+            uColor: { value: new THREE.Color(主题清单[当前主题索引].地面) }
+        },
+        vertexShader: `
+            varying vec2 vUv;
+            void main() {
+                vUv = uv;
+                gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            }
+        `,
+        fragmentShader: 光池片元着色器,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending
+    });
+    材质表.push(地面光池材质);
+
+    const 平面 = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), 地面光池材质);
+    平面.rotation.x = -Math.PI / 2;
+    平面.position.y = 0.02;
+    场景.add(平面);
+}
+
+/** 生成一张柔和的径向光斑贴图 */
+function 创建柔光贴图() {
+    const 尺寸 = 128;
+    const 画布 = document.createElement('canvas');
+    画布.width = 尺寸;
+    画布.height = 尺寸;
+    const 笔 = 画布.getContext('2d');
+    const 中 = 尺寸 / 2;
+    const 渐变 = 笔.createRadialGradient(中, 中, 0, 中, 中, 中);
+    渐变.addColorStop(0, 'rgba(255,255,255,0.95)');
+    渐变.addColorStop(0.22, 'rgba(255,255,255,0.55)');
+    渐变.addColorStop(0.5, 'rgba(255,255,255,0.18)');
+    渐变.addColorStop(1, 'rgba(255,255,255,0)');
+    笔.fillStyle = 渐变;
+    笔.fillRect(0, 0, 尺寸, 尺寸);
+    return 画布;
+}
+
+/** 树底暖光：贴地的一片柔和光晕 */
+function 创建底部光晕() {
+    const 贴图 = new THREE.CanvasTexture(创建柔光贴图());
+    const 材质 = new THREE.SpriteMaterial({
+        map: 贴图,
+        color: new THREE.Color(主题清单[当前主题索引].地面),
+        transparent: true,
+        opacity: 0.16,
+        depthTest: false,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending
+    });
+    底光精灵 = new THREE.Sprite(材质);
+    底光精灵.scale.set(6.5, 2.1, 1);
+    底光精灵.position.set(0, 0.6, 0);
+    场景.add(底光精灵);
+
+    // 树根处的白热光核，呼应参考图中树底最亮的部分
+    const 核心材质 = new THREE.SpriteMaterial({
+        map: 贴图,
+        color: new THREE.Color('#fff4dd'),
+        transparent: true,
+        opacity: 0.24,
+        depthTest: false,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending
+    });
+    const 核心精灵 = new THREE.Sprite(核心材质);
+    核心精灵.scale.set(3.6, 1.15, 1);
+    核心精灵.position.set(0, 0.5, 0);
+    场景.add(核心精灵);
+}
+
+/** 生成树顶星贴图：中心亮核 + 四道尖芒 */
+function 创建星形贴图() {
+    const 尺寸 = 256;
+    const 画布 = document.createElement('canvas');
+    画布.width = 尺寸;
+    画布.height = 尺寸;
+    const 笔 = 画布.getContext('2d');
+    const 中 = 尺寸 / 2;
+
+    const 光晕 = 笔.createRadialGradient(中, 中, 0, 中, 中, 中);
+    光晕.addColorStop(0, 'rgba(255,255,255,1)');
+    光晕.addColorStop(0.08, 'rgba(255,255,255,0.98)');
+    光晕.addColorStop(0.18, 'rgba(255,242,200,0.72)');
+    光晕.addColorStop(0.36, 'rgba(255,214,140,0.26)');
+    光晕.addColorStop(0.65, 'rgba(255,190,110,0.06)');
+    光晕.addColorStop(1, 'rgba(255,180,90,0)');
+    笔.fillStyle = 光晕;
+    笔.fillRect(0, 0, 尺寸, 尺寸);
+
+    笔.globalCompositeOperation = 'lighter';
+
+    /** 画一道尖芒 */
+    const 画尖芒 = (角度, 长度, 粗细, 强度) => {
+        笔.save();
+        笔.translate(中, 中);
+        笔.rotate(角度);
+        const 渐变 = 笔.createLinearGradient(-长度, 0, 长度, 0);
+        渐变.addColorStop(0, 'rgba(255,240,205,0)');
+        渐变.addColorStop(0.42, `rgba(255,255,255,${强度 * 0.5})`);
+        渐变.addColorStop(0.5, `rgba(255,255,255,${强度})`);
+        渐变.addColorStop(0.58, `rgba(255,255,255,${强度 * 0.5})`);
+        渐变.addColorStop(1, 'rgba(255,240,205,0)');
+        笔.fillStyle = 渐变;
+        笔.beginPath();
+        笔.moveTo(-长度, 0);
+        笔.lineTo(0, -粗细 / 2);
+        笔.lineTo(长度, 0);
+        笔.lineTo(0, 粗细 / 2);
+        笔.closePath();
+        笔.fill();
+        笔.restore();
+    };
+
+    画尖芒(Math.PI / 2, 中 * 0.98, 15, 0.95);
+    画尖芒(0, 中 * 0.98, 15, 0.95);
+    画尖芒(Math.PI / 4, 中 * 0.5, 9, 0.5);
+    画尖芒(-Math.PI / 4, 中 * 0.5, 9, 0.5);
+
+    return 画布;
+}
+
+/** 树顶大星 */
+function 创建树顶星() {
+    const 贴图 = new THREE.CanvasTexture(创建星形贴图());
+    贴图.minFilter = THREE.LinearFilter;
+    const 材质 = new THREE.SpriteMaterial({
+        map: 贴图,
+        color: new THREE.Color(主题清单[当前主题索引].星星),
+        transparent: true,
+        opacity: 0.4,
+        depthTest: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending
+    });
+    星精灵 = new THREE.Sprite(材质);
+    星精灵.scale.set(1.8, 1.8, 1);
+    星精灵.position.set(0, 配置.树底偏移 + 配置.树高 + 0.55, 0);
+    场景.add(星精灵);
+}
+
+/* ==================== 六、烟花系统 ==================== */
+
+/** 握拳或双击触发的烟花：位置由初速度解析计算，全部在 GPU 完成 */
+class 烟花系统 {
+    constructor() {
+        this.数量 = 配置.烟花数;
+        this.速度 = new Float32Array(this.数量 * 3);
+        this.起点 = new Float32Array(this.数量 * 3);
+        this.颜色 = new Float32Array(this.数量 * 3);
+        this.尺寸 = new Float32Array(this.数量);
+        this.相位 = new Float32Array(this.数量);
+        this.延迟 = new Float32Array(this.数量);
+
+        this.材质 = new THREE.ShaderMaterial({
+            uniforms: {
+                uTime: { value: 0 },
+                uPixelRatio: { value: 渲染器.getPixelRatio() },
+                uStart: { value: -100 },
+                uLife: { value: 2.8 },
+                uGravity: { value: 1.6 }
+            },
+            vertexShader: 烟花顶点着色器,
+            fragmentShader: 烟花片元着色器,
+            transparent: true,
+            depthTest: false,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending
+        });
+        材质表.push(this.材质);
+
+        const 几何体 = new THREE.BufferGeometry();
+        几何体.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.数量 * 3), 3));
+        几何体.setAttribute('aVelocity', new THREE.BufferAttribute(this.速度, 3));
+        几何体.setAttribute('aOrigin', new THREE.BufferAttribute(this.起点, 3));
+        几何体.setAttribute('aColor', new THREE.BufferAttribute(this.颜色, 3));
+        几何体.setAttribute('aSize', new THREE.BufferAttribute(this.尺寸, 1));
+        几何体.setAttribute('aPhase', new THREE.BufferAttribute(this.相位, 1));
+        几何体.setAttribute('aDelay', new THREE.BufferAttribute(this.延迟, 1));
+        this.几何体 = 几何体;
+
+        const 点云 = new THREE.Points(几何体, this.材质);
+        点云.frustumCulled = false;
+        场景.add(点云);
+    }
+
+    /** 在整个视野内错落炸开七朵烟花，而非局限于树顶。
+     * @returns {void}
+     */
+    触发() {
+        const 主题 = 主题清单[当前主题索引];
+        const 调色 = 主题.灯带色.concat([主题.星星, '#ffffff', '#66cfff']).map((色) => new THREE.Color(色));
+        const 前方 = new THREE.Vector3();
+        相机.getWorldDirection(前方);
+        const 右方 = new THREE.Vector3(1, 0, 0).applyQuaternion(相机.quaternion);
+        const 上方 = new THREE.Vector3(0, 1, 0).applyQuaternion(相机.quaternion);
+        const 爆发数 = 7;
+        const 中心列表 = [];
+        for (let 朵 = 0; 朵 < 爆发数; 朵++) {
+            const 横 = (朵 / (爆发数 - 1) - 0.5) * 15 + (Math.random() - 0.5) * 2;
+            const 纵 = -2.5 + Math.random() * 7;
+            const 中心 = 相机.position.clone()
+                .addScaledVector(前方, 13 + Math.random() * 2)
+                .addScaledVector(右方, 横)
+                .addScaledVector(上方, 纵);
+            中心列表.push(中心);
+        }
+
+        this.材质.uniforms.uStart.value = 状态.时间;
+        this.材质.uniforms.uLife.value = 2.5 + Math.random() * 0.5;
+        this.材质.uniforms.uGravity.value = 1.2 + Math.random() * 0.7;
+        for (let 序号 = 0; 序号 < this.数量; 序号++) {
+            const 朵 = Math.min(爆发数 - 1, Math.floor(序号 / (this.数量 / 爆发数)));
+            const 中心 = 中心列表[朵];
+            this.起点[序号 * 3] = 中心.x;
+            this.起点[序号 * 3 + 1] = 中心.y;
+            this.起点[序号 * 3 + 2] = 中心.z;
+
+            const 方位 = Math.random() * Math.PI * 2;
+            const 速率 = 2.1 + Math.pow(Math.random(), 0.55) * 6.8;
+            const 速度 = 右方.clone().multiplyScalar(Math.cos(方位) * 速率)
+                .addScaledVector(上方, Math.sin(方位) * 速率)
+                .addScaledVector(前方, (Math.random() - 0.5) * 1.5);
+            this.速度[序号 * 3] = 速度.x;
+            this.速度[序号 * 3 + 1] = 速度.y;
+            this.速度[序号 * 3 + 2] = 速度.z;
+
+            const 色 = 调色[(Math.random() * 调色.length) | 0];
+            const 白热 = Math.random() < 0.18;
+            this.颜色[序号 * 3] = 白热 ? 1 : 色.r;
+            this.颜色[序号 * 3 + 1] = 白热 ? 1 : 色.g;
+            this.颜色[序号 * 3 + 2] = 白热 ? 1 : 色.b;
+            this.尺寸[序号] = 1.25 + Math.random() * 2.1;
+            this.相位[序号] = Math.random() * Math.PI * 2;
+            this.延迟[序号] = 朵 * 0.07 + Math.random() * 0.1;
+        }
+
+        this.几何体.attributes.aVelocity.needsUpdate = true;
+        this.几何体.attributes.aOrigin.needsUpdate = true;
+        this.几何体.attributes.aColor.needsUpdate = true;
+        this.几何体.attributes.aSize.needsUpdate = true;
+        this.几何体.attributes.aPhase.needsUpdate = true;
+        this.几何体.attributes.aDelay.needsUpdate = true;
+    }
+}
+
+/* ==================== 七、主题应用 ==================== */
+
+/** 把当前主题写入各材质与页面样式 */
+function 应用主题(是否提示) {
+    const 主题 = 主题清单[当前主题索引];
+
+    树材质.uniforms.uColorBottom.value.set(主题.树底);
+    树材质.uniforms.uColorMiddle.value.set(主题.树中);
+    树材质.uniforms.uColorTop.value.set(主题.树顶);
+    树材质.uniforms.uColorGlow.value.set(主题.高光);
+
+    顶星材质.uniforms.uColorBottom.value.set(主题.星星);
+    顶星材质.uniforms.uColorMiddle.value.set(主题.星星);
+    顶星材质.uniforms.uColorTop.value.set('#ffffff');
+    顶星材质.uniforms.uColorGlow.value.set(主题.高光);
+
+    灯带材质表.forEach((材质, 序) => {
+        const 灯色 = 主题.灯带色[序 % 主题.灯带色.length];
+        材质.uniforms.uColorBottom.value.set(灯色);
+        材质.uniforms.uColorMiddle.value.set(灯色);
+        材质.uniforms.uColorTop.value.set(灯色);
+        材质.uniforms.uColorGlow.value.set(灯色);
+    });
+
+    装饰材质.uniforms.uColorBottom.value.set(主题.灯带色[1]);
+    装饰材质.uniforms.uColorMiddle.value.set(主题.灯带色[4]);
+    装饰材质.uniforms.uColorTop.value.set(主题.星星);
+    装饰材质.uniforms.uColorGlow.value.set(主题.高光);
+
+    浮尘材质.uniforms.uColorBottom.value.set(主题.树底);
+    浮尘材质.uniforms.uColorMiddle.value.set(主题.树中);
+    浮尘材质.uniforms.uColorTop.value.set(主题.树顶);
+    浮尘材质.uniforms.uColorGlow.value.set(主题.高光);
+
+    地面微光材质.uniforms.uColorBottom.value.set(主题.地面);
+    地面微光材质.uniforms.uColorMiddle.value.set(主题.灯带色[4]);
+    地面微光材质.uniforms.uColorTop.value.set(主题.地面);
+    地面微光材质.uniforms.uColorGlow.value.set('#ffffff');
+    if (地面光池材质) {
+        地面光池材质.uniforms.uColor.value.set(主题.地面);
+    }
+
+    背景材质.uniforms.uTop.value.set(主题.背景1);
+    背景材质.uniforms.uBottom.value.set(主题.背景2);
+
+    const 根元素 = document.documentElement;
+    根元素.style.setProperty('--主色', 主题.主色);
+    根元素.style.setProperty('--背景1', 主题.背景1);
+    根元素.style.setProperty('--背景2', 主题.背景2);
+
+    if (是否提示) {
+        提示(`已切换主题：${主题.名称}`, false);
+    }
+}
+
+/* ==================== 八、镜头与画面更新 ==================== */
+
+/** 每帧推进散开程度、镜头环绕、各材质时间 */
+function 更新画面(dt) {
+    状态.散开程度 += (状态.散开目标 - 状态.散开程度) * Math.min(1, dt * 5.5);
+
+    树材质.uniforms.uExplode.value = 状态.散开程度;
+    树材质.uniforms.uBrightness.value = 1.15 + 状态.散开程度 * 0.1;
+    顶星材质.uniforms.uExplode.value = 状态.散开程度;
+    顶星材质.uniforms.uBrightness.value = 1.55 + 状态.散开程度 * 0.15;
+    装饰材质.uniforms.uExplode.value = 状态.散开程度;
+    装饰材质.uniforms.uBrightness.value = 0.82 + 状态.散开程度 * 0.15;
+    灯带材质表.forEach((材质) => {
+        材质.uniforms.uExplode.value = 状态.散开程度;
+        材质.uniforms.uBrightness.value = 1.8 + 状态.散开程度 * 0.2;
+    });
+
+    const 缩放 = Math.max(0.55, Math.min(1.8, 状态.视图缩放));
+    const 距离 = 配置.相机距离 / 缩放 * (1 + 状态.散开程度 * 0.12);
+    相机.position.set(
+        Math.sin(状态.偏航角) * 距离,
+        6.6 + (距离 - 配置.相机距离) * 0.12,
+        Math.cos(状态.偏航角) * 距离
+    );
+    相机.lookAt(0, 配置.注视高度, 0);
+
+    散开照片表.forEach((精灵) => {
+        const 散开 = 状态.散开程度;
+        精灵.visible = 散开 > 0.02 && !状态.捏合;
+        if (!精灵.visible) {
+            return;
+        }
+        const 方位 = 精灵.userData.基准方位 + 状态.时间 * 0.22 * 精灵.userData.旋转方向;
+        const 半径 = 精灵.userData.半径 * 散开;
+        精灵.position.set(
+            Math.cos(方位) * 半径,
+            配置.注视高度 + (精灵.userData.高度 - 配置.注视高度) * 散开,
+            Math.sin(方位) * 半径
+        );
+        精灵.material.opacity = Math.min(1, 散开 * 1.05);
+    });
+
+    材质表.forEach((材质) => {
+        if (材质.uniforms.uTime) {
+            材质.uniforms.uTime.value = 状态.时间;
+        }
+    });
+}
+
+/** 按窗口尺寸刷新渲染器、相机与后期 */
+function 调整尺寸() {
+    const 宽 = window.innerWidth;
+    const 高 = window.innerHeight;
+    const 像素比 = Math.min(window.devicePixelRatio || 1, 1.25);
+
+    渲染器.setPixelRatio(像素比);
+    渲染器.setSize(宽, 高);
+    合成器.setPixelRatio(像素比);
+    合成器.setSize(宽, 高);
+
+    相机.aspect = 宽 / 高;
+    相机.updateProjectionMatrix();
+
+    材质表.forEach((材质) => {
+        if (材质.uniforms && 材质.uniforms.uPixelRatio) {
+            材质.uniforms.uPixelRatio.value = 渲染器.getPixelRatio();
+        }
+    });
+}
+
+/* ==================== 九、手势状态与摄像头 ==================== */
+
+const 画布元素 = document.getElementById('画布');
+const 视频元素 = document.getElementById('视频');
+const 骨架元素 = document.getElementById('骨架');
+const 骨架画笔 = 骨架元素.getContext('2d');
+const 手状态元素 = document.getElementById('手状态');
+const 手数据元素 = document.getElementById('手数据');
+
+let 手部识别 = null;
+let 识别中 = false;
+let 上次捏合状态 = false;
+let 上次握拳状态 = false;
+let 上次关键点 = null;
+let 丢手帧数 = 0;
+
+/** 手势阈值：手指姿态用关节夹角（伸直接近 180 度，弯曲时变小），捏合用掌宽归一化距离 */
+const 捏合进入阈值 = 0.40;
+const 捏合退出阈值 = 0.48;
+const 四指伸直角度 = 140;
+const 拇指伸直角度 = 130;
+const 四指弯曲角度 = 118;
+const 拇指弯曲角度 = 138;
+const 捏合食指上限 = 165;
+const 确认帧数 = 2;
+
+/** 姿态切换的连续帧计数，避免单帧抖动造成误触 */
+let 张手计数 = 0;
+let 握拳计数 = 0;
+let 捏合计数 = 0;
+
+/** 张手与握拳切换持续的散开/回聚状态，其余手势保持当前树形。
+ * @param {number} dt 距上一帧的秒数
+ * @returns {void}
+ */
+function 更新手势目标(dt) {
+    if (状态.手势模式 === '手势') {
+        if (!状态.有手) {
+            状态.偏航角 += dt * 0.16;
+        }
+    } else {
+        状态.偏航角 += dt * 0.16;
+    }
+
+    let 应散开 = 状态.散开目标 === 1;
+    if (状态.手势模式 === '手势') {
+        if (!状态.有手) {
+            // 手离开画面视为无手势，树和照片自动合拢回圣诞树
+            应散开 = false;
+        } else if (状态.张开手掌 && !状态.捏合 && !状态.握拳) {
+            应散开 = true;
+        } else if (状态.握拳 && !状态.捏合) {
+            应散开 = false;
+        }
+    } else if (状态.手势模式 === '运动') {
+        应散开 = (状态.时间 - 状态.运动时间戳) < 0.45;
+    } else if (状态.手势模式 === '鼠标') {
+        应散开 = 状态.鼠标按下;
+    }
+    if (状态.鼠标按下) {
+        应散开 = true;
+    }
+    状态.散开目标 = 应散开 ? 1 : 0;
+}
+
+/** 打开摄像头，返回是否成功 */
+async function 启动摄像头() {
+    try {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            throw new Error('请使用最新版 Edge，并确认 Windows 已允许浏览器访问摄像头');
+        }
+        const 媒体流 = await navigator.mediaDevices.getUserMedia({
+            video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' },
+            audio: false
+        });
+        视频元素.srcObject = 媒体流;
+        await 视频元素.play();
+        return true;
+    } catch (错误) {
+        提示(`摄像头不可用：${错误.message || 错误.name}`, true);
+        return false;
+    }
+}
+
+/** 从本地资源加载 MediaPipe Hands，双击 HTML 或断网时也能使用 */
+async function 尝试加载手部模型() {
+    try {
+        if (!window.Hands) {
+            throw new Error('本地手势模型缺失，请保留 lib/hands 文件夹');
+        }
+        手部识别 = new window.Hands({
+            locateFile: (文件名) => (window.手势资源 && window.手势资源[文件名]) || `lib/hands/${文件名}`
+        });
+        手部识别.setOptions({
+            maxNumHands: 1,
+            modelComplexity: 0,
+            minDetectionConfidence: 0.5,
+            minTrackingConfidence: 0.5
+        });
+        手部识别.onResults(处理手部结果);
+        await 手部识别.send({ image: 视频元素 });
+        return true;
+    } catch (错误) {
+        console.error('手势模型启动失败：', 错误);
+        手部识别 = null;
+        return false;
+    }
+}
+
+/** 持续把摄像头画面送进模型识别；限制到约 18 次/秒，给渲染留出主线程 */
+function 启动识别循环() {
+    let 上次识别时间 = 0;
+    const 循环 = async (时间戳) => {
+        if (状态.手势模式 !== '手势') {
+            return;
+        }
+        if (!识别中 && 视频元素.readyState >= 2 && 时间戳 - 上次识别时间 >= 55) {
+            上次识别时间 = 时间戳;
+            识别中 = true;
+            try {
+                await Promise.race([
+                    手部识别.send({ image: 视频元素 }),
+                    new Promise((完成) => setTimeout(完成, 1800))
+                ]);
+            } catch (错误) {
+                // 单帧失败忽略
+            }
+            识别中 = false;
+        }
+        requestAnimationFrame(循环);
+    };
+    requestAnimationFrame(循环);
+}
+
+/** 一捏一合只切一张照片，捏住期间不会连续翻页；松手后回到小片散开。
+ * @returns {void}
+ */
+function 处理捏合进入() {
+    切换下一张照片();
+}
+
+/** MediaPipe 返回结果：张手散开、握拳回聚、捏住照片、旋转、缩放 */
+function 处理手部结果(结果) {
+    const 手们 = 结果.multiHandLandmarks;
+    if (!手们 || 手们.length === 0) {
+        丢手帧数++;
+        if (丢手帧数 > 9) {
+            状态.有手 = false;
+            状态.捏合 = false;
+            状态.张开手掌 = false;
+            状态.握拳 = false;
+            状态.旋转速度 = 0;
+            上次捏合状态 = false;
+            上次握拳状态 = false;
+            张手计数 = 0;
+            握拳计数 = 0;
+            捏合计数 = 0;
+            状态.捏合平滑 = 1;
+            上次关键点 = null;
+            手状态元素.textContent = '未检测到手';
+            手数据元素.textContent = '--';
+            骨架画笔.clearRect(0, 0, 骨架元素.width, 骨架元素.height);
+        }
+        return;
+    }
+
+    丢手帧数 = 0;
+    状态.有手 = true;
+
+    // 关键点自适应平滑：手快速移动时紧跟，静止时强滤波压住抖动
+    const 原始关键点 = 手们[0];
+    let 关键点 = 原始关键点;
+    if (上次关键点 && 上次关键点.length === 原始关键点.length) {
+        关键点 = 原始关键点.map((点, 序号) => {
+            const 旧点 = 上次关键点[序号];
+            const 位移量 = Math.hypot(点.x - 旧点.x, 点.y - 旧点.y);
+            const 系数 = 位移量 > 0.045 ? 0.78 : 0.45;
+            return {
+                x: 旧点.x + (点.x - 旧点.x) * 系数,
+                y: 旧点.y + (点.y - 旧点.y) * 系数
+            };
+        });
+    }
+    上次关键点 = 关键点;
+
+    const 宽高比 = (视频元素.videoWidth || 640) / (视频元素.videoHeight || 480);
+    const 计算距离 = (甲, 乙) => Math.hypot(
+        (关键点[甲].x - 关键点[乙].x) * 宽高比,
+        关键点[甲].y - 关键点[乙].y
+    );
+    const 计算夹角 = (甲, 乙, 丙) => {
+        const 向量1横 = (关键点[甲].x - 关键点[乙].x) * 宽高比;
+        const 向量1纵 = 关键点[甲].y - 关键点[乙].y;
+        const 向量2横 = (关键点[丙].x - 关键点[乙].x) * 宽高比;
+        const 向量2纵 = 关键点[丙].y - 关键点[乙].y;
+        const 长度1 = Math.hypot(向量1横, 向量1纵) || 1e-6;
+        const 长度2 = Math.hypot(向量2横, 向量2纵) || 1e-6;
+        const 余弦 = Math.max(-1, Math.min(1, (向量1横 * 向量2横 + 向量1纵 * 向量2纵) / (长度1 * 长度2)));
+        return Math.acos(余弦) * 180 / Math.PI;
+    };
+
+    // 拇指 (2,3,4)，其余手指 (根节, 中节, 指尖)：伸直时三点接近一线，夹角接近 180 度
+    const 手指角度 = [[2, 3, 4], [5, 6, 8], [9, 10, 12], [13, 14, 16], [17, 18, 20]]
+        .map(([甲, 乙, 丙]) => 计算夹角(甲, 乙, 丙));
+    const 四指伸直数 = 手指角度.slice(1).filter((角度) => 角度 > 四指伸直角度).length;
+    const 掌宽 = Math.max(0.05, 计算距离(5, 17));
+    // 拇指尖贴近食指任意关节（指尖对指尖、或拇指捏在食指侧面）都算捏合
+    const 捏合距离 = Math.min(计算距离(4, 5), 计算距离(4, 6), 计算距离(4, 7), 计算距离(4, 8));
+    const 捏合比值 = 捏合距离 / 掌宽;
+
+    const 四指弯曲数 = 手指角度.slice(1).filter((角度) => 角度 < 四指弯曲角度).length;
+
+    // 捏合先判定：食指不是直的就视为捏住（拇指自然贴向食指），只要整只手没有握成拳
+    // 比值先做时间平滑，压住单帧抖动；退出要连续 3 帧拉开才生效，避免捏住时闪断
+    状态.捏合平滑 = 状态.捏合平滑 * 0.55 + 捏合比值 * 0.45;
+    const 平滑捏合比值 = 状态.捏合平滑;
+    const 捏合手势形状 = 手指角度[1] < 捏合食指上限 && 四指弯曲数 < 3;
+    const 明显捏合 = 平滑捏合比值 < 捏合进入阈值 && 捏合手势形状;
+    const 张手成立 = 四指伸直数 >= 3 && 手指角度[0] > 拇指伸直角度
+        && !状态.捏合 && !明显捏合;
+    if (状态.捏合) {
+        const 仍保持捏合 = 捏合比值 < 捏合退出阈值 && 四指弯曲数 < 3;
+        捏合计数 = 仍保持捏合 ? 0 : 捏合计数 + 1;
+        if (捏合计数 >= 3) {
+            状态.捏合 = false;
+            捏合计数 = 0;
+        }
+    } else {
+        捏合计数 = (明显捏合 && !状态.张开手掌) ? 捏合计数 + 1 : 0;
+        状态.捏合 = 捏合计数 >= 确认帧数;
+    }
+    if (状态.捏合 && !上次捏合状态) {
+        处理捏合进入();
+    }
+    上次捏合状态 = 状态.捏合;
+
+    // 蜷曲度：四指尖到掌心的平均距离（掌宽归一化），握拳时指尖会收进掌心
+    const 蜷曲度 = [8, 12, 16, 20]
+        .reduce((累计, 指尖) => 累计 + 计算距离(指尖, 9), 0) / 4 / 掌宽;
+
+    const 握拳成立 = 四指弯曲数 >= 3 && 蜷曲度 < 0.45 && 手指角度[0] < 拇指弯曲角度
+        && !状态.捏合 && !明显捏合;
+
+    // 张手、握拳：连续两帧成立才进入；握拳只要四指都不伸直就保持，手指微动不会断触
+    张手计数 = 张手成立 ? 张手计数 + 1 : 0;
+    握拳计数 = 握拳成立 ? 握拳计数 + 1 : 0;
+    状态.张开手掌 = 张手计数 >= 确认帧数;
+    if (状态.捏合) {
+        状态.握拳 = false;
+    } else if (状态.握拳) {
+        状态.握拳 = 四指伸直数 === 0;
+    } else {
+        状态.握拳 = 握拳计数 >= 确认帧数;
+    }
+    if (状态.握拳 && !上次握拳状态) {
+        触发烟花爆炸();
+    }
+    上次握拳状态 = 状态.握拳;
+
+    // 旋转：手掌水平位移驱动，死区滤抖，速度平滑后累加
+    const 新手掌x = 1 - 关键点[9].x;
+    const 位移 = 新手掌x - 状态.手掌x;
+    if (Math.abs(位移) < 0.32 && Math.abs(位移) > 0.0035) {
+        const 有效位移 = 位移 - Math.sign(位移) * 0.0035;
+        const 目标速度 = Math.max(-0.5, Math.min(0.5, 有效位移 * 6.5));
+        状态.旋转速度 += (目标速度 - 状态.旋转速度) * 0.32;
+    } else {
+        状态.旋转速度 *= 0.62;
+    }
+    状态.手掌x = 新手掌x;
+    状态.偏航角 += 状态.旋转速度;
+
+    // 缩放：手掌在画面中的大小映射到镜头远近，死区加双重平滑，压住画面抖动
+    const 手掌尺度 = Math.max(0.04, (计算距离(0, 9) + 计算距离(5, 17)) / 2);
+    const 尺度差 = 手掌尺度 - 状态.手掌尺度;
+    状态.手掌尺度 += Math.abs(尺度差) > 0.006 ? 尺度差 * 0.18 : 尺度差 * 0.04;
+    const 尺度比例 = Math.min(1, Math.max(0, (状态.手掌尺度 - 0.11) / 0.15));
+    const 目标缩放 = 0.72 + 尺度比例 * 0.95;
+    状态.视图缩放 += (目标缩放 - 状态.视图缩放) * 0.09;
+
+    手状态元素.textContent = 状态.握拳 ? '握拳 · 合拢放烟花' : (状态.捏合 ? '捏住 · 看大图' : (状态.张开手掌 ? '张开手掌 · 树炸开' : '手掌已识别'));
+    手数据元素.textContent = `四指 ${手指角度.slice(1).map((角度) => Math.round(角度)).join('/')} 拇 ${Math.round(手指角度[0])} 捏 ${捏合比值.toFixed(2)}`;
+
+    绘制手部骨架(关键点);
+}
+
+/** 在隐藏的摄像头小窗上画出手部骨架（供调试时可查看），窗口隐藏时跳过绘制省性能 */
+function 绘制手部骨架(关键点) {
+    if (!document.getElementById('摄像头窗').classList.contains('已开启')) {
+        return;
+    }
+    const 视频宽 = 视频元素.videoWidth || 640;
+    const 视频高 = 视频元素.videoHeight || 480;
+    if (骨架元素.width !== 视频宽 || 骨架元素.height !== 视频高) {
+        骨架元素.width = 视频宽;
+        骨架元素.height = 视频高;
+    }
+    骨架画笔.clearRect(0, 0, 视频宽, 视频高);
+
+    const 连接表 = [
+        [0, 1], [1, 2], [2, 3], [3, 4],
+        [0, 5], [5, 6], [6, 7], [7, 8],
+        [5, 9], [9, 10], [10, 11], [11, 12],
+        [9, 13], [13, 14], [14, 15], [15, 16],
+        [13, 17], [17, 18], [18, 19], [19, 20],
+        [0, 17]
+    ];
+
+    骨架画笔.lineWidth = 3;
+    骨架画笔.strokeStyle = 状态.捏合 ? '#ff5a5a' : 'rgba(120,255,200,0.85)';
+    骨架画笔.beginPath();
+    for (const [起点, 终点] of 连接表) {
+        骨架画笔.moveTo(关键点[起点].x * 视频宽, 关键点[起点].y * 视频高);
+        骨架画笔.lineTo(关键点[终点].x * 视频宽, 关键点[终点].y * 视频高);
+    }
+    骨架画笔.stroke();
+
+    骨架画笔.fillStyle = '#ffffff';
+    for (const 点 of 关键点) {
+        骨架画笔.beginPath();
+        骨架画笔.arc(点.x * 视频宽, 点.y * 视频高, 3.2, 0, Math.PI * 2);
+        骨架画笔.fill();
+    }
+
+    if (状态.捏合) {
+        骨架画笔.lineWidth = 5;
+        骨架画笔.strokeStyle = '#ff5a5a';
+        骨架画笔.beginPath();
+        骨架画笔.moveTo(关键点[4].x * 视频宽, 关键点[4].y * 视频高);
+        骨架画笔.lineTo(关键点[8].x * 视频宽, 关键点[8].y * 视频高);
+        骨架画笔.stroke();
+    }
+}
+
+/** 触发一次烟花 */
+function 触发烟花爆炸() {
+    if (!烟花 || 状态.时间 - 状态.上次爆炸时间 < 1.0) {
+        return;
+    }
+    状态.上次爆炸时间 = 状态.时间;
+    烟花.触发();
+}
+
+/* ==================== 十、运动检测降级模式 ==================== */
+
+let 运动检测画布 = null;
+let 运动检测画笔 = null;
+let 上一帧像素 = null;
+
+/** 无法加载手势模型时，用画面变化量判断手在挥动 */
+function 启动运动检测() {
+    if (!运动检测画布) {
+        运动检测画布 = document.createElement('canvas');
+        运动检测画布.width = 48;
+        运动检测画布.height = 36;
+        运动检测画笔 = 运动检测画布.getContext('2d', { willReadFrequently: true });
+    }
+    setInterval(() => {
+        if (状态.手势模式 !== '运动' || 视频元素.readyState < 2) {
+            return;
+        }
+        运动检测画笔.drawImage(视频元素, 0, 0, 48, 36);
+        const 当前像素 = 运动检测画笔.getImageData(0, 0, 48, 36).data;
+        if (上一帧像素) {
+            let 差值总和 = 0;
+            for (let 位置 = 0; 位置 < 当前像素.length; 位置 += 4) {
+                差值总和 += Math.abs(当前像素[位置] - 上一帧像素[位置])
+                    + Math.abs(当前像素[位置 + 1] - 上一帧像素[位置 + 1])
+                    + Math.abs(当前像素[位置 + 2] - 上一帧像素[位置 + 2]);
+            }
+            const 平均差值 = 差值总和 / (48 * 36 * 3);
+            if (平均差值 > 9) {
+                状态.运动时间戳 = 状态.时间;
+            }
+        }
+        上一帧像素 = 当前像素;
+    }, 90);
+}
+
+/* ==================== 十一、照片功能 ==================== */
+
+const 照片列表 = [];
+let 当前照片索引 = -1;
+let 照片显示中 = false;
+let 上次切图时间 = 0;
+const 照片层元素 = document.getElementById('照片层');
+const 展示照片元素 = document.getElementById('展示照片');
+
+/** 散开照片：挂在场景里的 3D 精灵，张手时随粒子一起炸开并环绕旋转 */
+const 散开照片表 = [];
+const 散开照片上限 = 40;
+const 照片场景 = new THREE.Scene();
+
+/** 按序号生成稳定的伪随机数（0~1），让照片散开位置分散不重叠。
+ * @param {number} 序号 输入序号
+ * @returns {number} 0~1 之间的稳定值
+ */
+function 抖动值(序号) {
+    const 值 = Math.sin(序号 * 12.9898) * 43758.5453;
+    return 值 - Math.floor(值);
+}
+
+/** 把一张照片做成 3D 精灵，贴在树心附近，张手时向外炸开。
+ * @param {string} 地址 照片地址
+ * @param {number} 序号 照片序号，决定飞出方位与高度
+ * @returns {void}
+ */
+function 创建散开照片(地址, 序号) {
+    if (散开照片表.length >= 散开照片上限) {
+        return;
+    }
+    const 图 = new Image();
+    图.onload = () => {
+        const 画布 = document.createElement('canvas');
+        const 比例 = 图.width / 图.height;
+        const 画宽 = 比例 >= 1 ? 1024 : Math.round(1024 * 比例);
+        const 画高 = 比例 >= 1 ? Math.round(1024 / 比例) : 1024;
+        画布.width = 画宽;
+        画布.height = 画高;
+        画布.getContext('2d').drawImage(图, 0, 0, 画宽, 画高);
+        const 贴图 = new THREE.CanvasTexture(画布);
+        贴图.colorSpace = THREE.SRGBColorSpace;
+        const 材质 = new THREE.SpriteMaterial({
+            map: 贴图,
+            transparent: true,
+            opacity: 0,
+            depthWrite: false
+        });
+        材质.toneMapped = false;
+        const 精灵 = new THREE.Sprite(材质);
+        const 高 = 1.9;
+        const 宽 = Math.min(3.2, Math.max(1.2, 高 * 图.width / 图.height));
+        精灵.scale.set(宽, 高, 1);
+        精灵.userData.基准方位 = 序号 * 2.399963;
+        精灵.userData.半径 = 6.2 + 抖动值(序号) * 3.6;
+        精灵.userData.高度 = 1.8 + 抖动值(序号 + 100) * 10.2;
+        精灵.userData.旋转方向 = 序号 % 2 === 0 ? 1 : -1;
+        精灵.visible = false;
+        照片场景.add(精灵);
+        散开照片表.push(精灵);
+    };
+    图.src = 地址;
+}
+
+/** 切到下一张照片，作为捏合一次的结果；两次切换至少间隔 0.45 秒，防止抖动连切。
+ * @returns {void}
+ */
+function 切换下一张照片() {
+    if (照片列表.length === 0) {
+        return;
+    }
+    if (状态.时间 - 上次切图时间 < 0.45) {
+        return;
+    }
+    上次切图时间 = 状态.时间;
+    当前照片索引 = (当前照片索引 + 1) % 照片列表.length;
+    展示照片元素.src = 照片列表[当前照片索引];
+}
+
+/** 把上传图片缩到最长边 1080 像素，避免切图时解码原图造成卡顿。
+ * @param {File} 文件 原始图片文件
+ * @returns {Promise<string>} 压缩后的 JPEG data URL
+ */
+async function 生成压缩照片(文件) {
+    const 位图 = await createImageBitmap(文件);
+    const 缩放比 = Math.min(1, 1080 / Math.max(位图.width, 位图.height));
+    const 画布 = document.createElement('canvas');
+    画布.width = Math.max(1, Math.round(位图.width * 缩放比));
+    画布.height = Math.max(1, Math.round(位图.height * 缩放比));
+    画布.getContext('2d').drawImage(位图, 0, 0, 画布.width, 画布.height);
+    位图.close();
+    return 画布.toDataURL('image/jpeg', 0.86);
+}
+
+/** 预解码全部照片，切图时命中浏览器解码缓存。
+ * @returns {void}
+ */
+function 预加载照片() {
+    照片列表.forEach((地址) => {
+        const 图 = new Image();
+        图.src = 地址;
+    });
+}
+
+/** 捏住时显示中央大图。
+ * @returns {void}
+ */
+function 更新照片显示() {
+    const 需要大图 = 状态.手势模式 === '手势' && 状态.有手 && 状态.捏合
+        && 照片列表.length > 0 && 当前照片索引 >= 0;
+    if (需要大图 !== 照片显示中) {
+        照片显示中 = 需要大图;
+        照片层元素.classList.toggle('显示', 需要大图);
+    }
+}
+
+/* ==================== 十二、音乐 ==================== */
+
+let 上传音频 = null;
+let 全局静音 = false;
+
+/** 初始化并循环播放与页面同目录的 music.mp3。
+ * @returns {void}
+ */
+function 初始化音频() {
+    if (!上传音频) {
+        上传音频 = new Audio('music.mp3');
+        上传音频.loop = true;
+        上传音频.preload = 'auto';
+        上传音频.volume = 0.65;
+    }
+    上传音频.muted = 全局静音;
+    上传音频.play().catch(() => {
+        提示('点击页面任意位置即可播放背景音乐', true);
+        document.addEventListener('pointerdown', () => {
+            if (上传音频) {
+                上传音频.play().catch(() => {});
+            }
+        }, { once: true });
+    });
+}
+
+/** 切换本地或自定义背景音乐的静音状态。
+ * @returns {void}
+ */
+function 切换静音() {
+    全局静音 = !全局静音;
+    if (上传音频) {
+        上传音频.muted = 全局静音;
+    }
+    document.getElementById('按钮静音').textContent = 全局静音 ? '取消静音' : '静音';
+}
+
+/* ==================== 十三、界面交互 ==================== */
+
+const 提示元素 = document.getElementById('提示条');
+let 提示计时器 = null;
+
+/** 更新底部提示文字 */
+function 提示(文本, 是否强调) {
+    提示元素.textContent = 文本;
+    提示元素.style.opacity = '1';
+    if (是否强调) {
+        提示元素.classList.add('强调');
+    } else {
+        提示元素.classList.remove('强调');
+    }
+    clearTimeout(提示计时器);
+    提示计时器 = setTimeout(() => {
+        提示元素.style.opacity = '0.55';
+    }, 5000);
+}
+
+const 照片输入元素 = document.getElementById('照片输入');
+const 音乐输入元素 = document.getElementById('音乐输入');
+
+画布元素.addEventListener('pointerdown', (事件) => {
+    状态.鼠标按下 = true;
+    状态.鼠标x = 事件.clientX;
+});
+
+画布元素.addEventListener('pointermove', (事件) => {
+    if (!状态.鼠标按下) {
+        return;
+    }
+    const 位移 = (事件.clientX - 状态.鼠标x) / window.innerWidth;
+    if (Math.abs(位移) < 0.1) {
+        状态.偏航角 += 位移 * 4;
+    }
+    状态.鼠标x = 事件.clientX;
+});
+
+window.addEventListener('pointerup', () => {
+    状态.鼠标按下 = false;
+});
+
+window.addEventListener('pointercancel', () => {
+    状态.鼠标按下 = false;
+});
+
+// 双击也可以放一朵烟花，方便没有摄像头时体验
+画布元素.addEventListener('dblclick', () => {
+    触发烟花爆炸();
+});
+
+window.addEventListener('resize', 调整尺寸);
+
+/* ==================== 十四、启动流程 ==================== */
+
+/** 用户点击开始后的完整启动流程 */
+async function 开始体验() {
+    document.getElementById('启动层').classList.add('隐藏');
+    初始化音频();
+    提示('正在请求摄像头权限…', false);
+
+    const 摄像头可用 = await 启动摄像头();
+    if (!摄像头可用) {
+        状态.手势模式 = '鼠标';
+        手状态元素.textContent = '未启用摄像头';
+        提示('摄像头未开启：按住鼠标散开粒子，拖动旋转，双击放烟花', true);
+        return;
+    }
+
+    手状态元素.textContent = '正在加载手势模型…';
+    提示('正在加载手势识别模型，请稍候…', false);
+    const 模型可用 = await 尝试加载手部模型();
+    if (模型可用) {
+        状态.手势模式 = '手势';
+        手状态元素.textContent = '等待手掌进入画面';
+        启动识别循环();
+        提示('张手炸开 · 握拳合拢放烟花 · 捏合切照片 · 挥手旋转 · 远近缩放', false);
+    } else {
+        状态.手势模式 = '运动';
+        手状态元素.textContent = '运动检测模式';
+        启动运动检测();
+        提示('手势模型加载失败，已切换为运动检测：在镜头前挥手即可散开粒子', true);
+    }
+}
+
+/** 绑定所有界面按钮事件 */
+function 绑定界面事件() {
+    document.getElementById('按钮开始').addEventListener('click', 开始体验);
+
+    document.getElementById('按钮添加照片').addEventListener('click', () => {
+        照片输入元素.click();
+    });
+
+    照片输入元素.addEventListener('change', async (事件) => {
+        const 文件们 = Array.from(事件.target.files || []);
+        if (文件们.length === 0) {
+            return;
+        }
+        for (const 文件 of 文件们) {
+            if (!文件.type.startsWith('image/')) {
+                continue;
+            }
+            try {
+                照片列表.push(await 生成压缩照片(文件));
+            } catch (错误) {
+                照片列表.push(URL.createObjectURL(文件));
+            }
+            创建散开照片(照片列表[照片列表.length - 1], 照片列表.length - 1);
+        }
+        if (照片列表.length === 0) {
+            return;
+        }
+        预加载照片();
+        if (当前照片索引 < 0) {
+            展示照片元素.src = 照片列表[0];
+        }
+        提示(`已添加 ${文件们.length} 张照片，共 ${照片列表.length} 张。捏住看大图`, false);
+        事件.target.value = '';
+    });
+
+    document.getElementById('按钮主题').addEventListener('click', () => {
+        当前主题索引 = (当前主题索引 + 1) % 主题清单.length;
+        应用主题(true);
+    });
+
+    document.getElementById('按钮音乐').addEventListener('click', () => {
+        音乐输入元素.click();
+    });
+
+    音乐输入元素.addEventListener('change', (事件) => {
+        const 文件 = 事件.target.files[0];
+        if (!文件) {
+            return;
+        }
+        if (上传音频) {
+            上传音频.pause();
+        }
+        上传音频 = new Audio(URL.createObjectURL(文件));
+        上传音频.loop = true;
+        上传音频.volume = 0.65;
+        上传音频.muted = 全局静音;
+        上传音频.play().catch(() => {
+            提示('浏览器阻止了自动播放，请再点击一次本按钮或页面任意位置', true);
+        });
+        提示(`已切换为自定义音乐：${文件.name}`, false);
+        事件.target.value = '';
+    });
+
+    document.getElementById('按钮静音').addEventListener('click', 切换静音);
+
+    document.getElementById('按钮全屏').addEventListener('click', () => {
+        if (!document.fullscreenElement) {
+            document.documentElement.requestFullscreen().catch(() => {});
+        } else {
+            document.exitFullscreen().catch(() => {});
+        }
+    });
+}
+
+/* ==================== 十五、主循环与初始化 ==================== */
+
+let 上次帧时间 = 0;
+
+/** 每帧推进：手势目标 → 画面状态 → 照片 → 渲染 */
+function 主循环(时间戳) {
+    requestAnimationFrame(主循环);
+    const 当前秒 = 时间戳 / 1000;
+    let dt = 上次帧时间 ? 当前秒 - 上次帧时间 : 0.016;
+    上次帧时间 = 当前秒;
+    if (dt > 0.06) {
+        dt = 0.06;
+    }
+    状态.时间 += dt;
+
+    更新手势目标(dt);
+    更新画面(dt);
+    更新照片显示();
+    合成器.render();
+
+    // 照片单独渲染在泛光之后，避免被 Bloom 冲成一片白，保持原图颜色
+    渲染器.autoClear = false;
+    渲染器.clearDepth();
+    渲染器.render(照片场景, 相机);
+    渲染器.autoClear = true;
+}
+
+/** 页面初始化入口 */
+function 初始化() {
+    if (typeof THREE === 'undefined') {
+        提示('Three.js 未能加载，请确认 lib 目录文件完整', true);
+        return;
+    }
+
+    创建渲染环境();
+    生成背景();
+    生成树体();
+    生成灯带();
+    生成装饰球();
+    生成树顶星();
+    创建地面光池();
+    生成地面微光();
+    生成星空();
+    生成浮尘();
+    生成雪花();
+    烟花 = new 烟花系统();
+
+    应用主题(false);
+    绑定界面事件();
+    调整尺寸();
+
+    提示('点击「开启圣诞树」，允许摄像头后挥手即可控制', false);
+
+    requestAnimationFrame(主循环);
+}
+
+window.addEventListener('load', 初始化);
+</script>
+</body>
+</html>
